@@ -74,6 +74,8 @@ lint_only:
   - docs/
   - manifests/
   - specs/
+  - .editorconfig
+  - .gitattributes
   - .gitignore
   - .mcp.json
   - .pre-commit-config.yaml
@@ -81,6 +83,7 @@ lint_only:
   - CLAUDE.md
   - CODEOWNERS
   - LICENSE
+  - NOTICE
   - README.md
   - SECURITY.md
   - commitlint.config.js
