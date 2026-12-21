@@ -1,0 +1,6 @@
+payments-platform
+Copyright the project authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party code in vendor/ keeps its own licenses and notices. The directories, their origins and licenses are listed in vendor/README.md.
