@@ -463,13 +463,13 @@ class StructureLintTest(unittest.TestCase):
     def test_root_allows_more_files(self):
         root = Path(tempfile.mkdtemp(prefix="structure-"))
         self.addCleanup(shutil.rmtree, root, True)
-        for i in range(14):
+        for i in range(16):
             (root / f"f{i}").write_text("x", encoding="utf-8")
         self.assertEqual(run(REPO / "tools" / "lint" / "structure", root)[0], 0)
-        (root / "f14").write_text("x", encoding="utf-8")
+        (root / "f16").write_text("x", encoding="utf-8")
         code, out = run(REPO / "tools" / "lint" / "structure", root)
         self.assertEqual(code, 1)
-        self.assertIn(". holds 15 files (limit 14)", out)
+        self.assertIn(". holds 17 files (limit 16)", out)
 
 
     def test_progress_directory_is_exempt(self):
