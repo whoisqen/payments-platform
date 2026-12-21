@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+# Upstream code and generated files stay out of language statistics and diffs
+vendor/** linguist-vendored
+deploy/platform/gateway-api-crds/** linguist-generated
