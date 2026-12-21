@@ -2,13 +2,43 @@ name: publish-images
 
 on:
   push:
-    branches: [tmp/publish-images]
+    branches: [tmp/publish-images, 'tmp/publish-images/**']
+  # the branch tmp/publish-images/<service> builds only that service; a failure of one build does not block or repeat the others
+  workflow_dispatch:
+    inputs:
+      service:
+        description: service to build and publish, or all
+        type: choice
+        default: all
+        options: [all, router, drainer, scheduler, locker, control-center, vault-snapshot, smoke]
 
 permissions: {}
 
 jobs:
+  # one service per run when started by hand; every service on the branch push
+  plan:
+    runs-on: ${{ vars.RUNNER_LIGHT || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      services: ${{ steps.pick.outputs.services }}
+    steps:
+      - id: pick
+        env:
+          SERVICE: ${{ inputs.service }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in tmp/publish-images/*) SERVICE="${REF_NAME#tmp/publish-images/}" ;; esac
+          all='["router","drainer","scheduler","locker","control-center","vault-snapshot","smoke"]'
+          case "${SERVICE:-all}" in
+            all) echo "services=${all}" >>"$GITHUB_OUTPUT" ;;
+            router|drainer|scheduler|locker|control-center|vault-snapshot|smoke) echo "services=[\"${SERVICE}\"]" >>"$GITHUB_OUTPUT" ;;
+            *) echo "::error::unknown service"; exit 1 ;;
+          esac
+
   # one native runner per architecture: hyperswitch release builds under QEMU do not fit any timeout
   ghcr-build:
+    needs: [plan]
     runs-on: ${{ matrix.arch == 'arm64' && (vars.RUNNER_GHCR_ARM64 || 'ubuntu-24.04-arm') || (vars.RUNNER_GHCR_AMD64 || 'ubuntu-latest') }}
     timeout-minutes: 180
     permissions:
@@ -16,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [router, drainer, scheduler, locker, control-center, vault-snapshot, smoke]
+        service: ${{ fromJSON(needs.plan.outputs.services) }}
         arch: [amd64, arm64]
     env:
       SERVICE: ${{ matrix.service }}
@@ -31,6 +61,12 @@ jobs:
           persist-credentials: false
       - name: free disk for the Rust release build
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      # the fat-LTO link of the router crate was killed by the kernel (signal 9, "cannot allocate memory"); swap gives the build room
+      - name: add swap for the Rust link step
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 24G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          free -h
       - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
       - name: build the same reproducible image as images.yml
         run: |
@@ -45,6 +81,7 @@ jobs:
             --file "docker/${SERVICE}/Dockerfile" \
             --platform "linux/${ARCH}" \
             --provenance=false --sbom=false \
+            --build-arg "CARGO_PROFILE=release-fast" \
             --build-arg "SOURCE_DATE_EPOCH=${epoch}" \
             --build-arg "REVISION=${input_sha}" \
             --build-arg "CREATED=$(date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ)" \
@@ -64,7 +101,9 @@ jobs:
 
   # the only job that writes packages: it pushes both architectures, joins them in one index, signs and attests
   ghcr-publish:
-    needs: [ghcr-build]
+    needs: [plan, ghcr-build]
+    # one failed build must not block the services that did build; a missing artifact fails only its own service
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ${{ vars.RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
@@ -74,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [router, drainer, scheduler, locker, control-center, vault-snapshot, smoke]
+        service: ${{ fromJSON(needs.plan.outputs.services) }}
     env:
       SERVICE: ${{ matrix.service }}
       VERSION: v1.0.0
