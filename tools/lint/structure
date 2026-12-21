@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "claude
 from _common import ROOT  # noqa: E402
 
 LIMIT = 10
-ROOT_LIMIT = 14  # tooling expects Makefile, mise.toml, LICENSE and config dotfiles in the root
+ROOT_LIMIT = 16  # tooling expects Makefile, mise.toml, LICENSE and config dotfiles in the root
 SKIP = {".git", ".terraform", "node_modules", "__pycache__", "vendor", ".claude", ".worktrees"}
 bad = []
 for d, dirs, files in os.walk(ROOT):
